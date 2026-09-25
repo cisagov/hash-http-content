@@ -2,8 +2,10 @@
 
 # Standard Python Libraries
 import hashlib
+import http.server
 import json
 import os.path
+import threading
 
 # Third-Party Libraries
 from bs4 import Comment, Tag
@@ -248,6 +250,44 @@ def test_hash_url_with_redirect():
 
     assert result.status == 200
     assert result.is_redirect is True
+
+
+def hash_local_response(content_type: str, body: bytes) -> str:
+    """Hash a response served locally with the given content type."""
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        """Serve a single fixed response."""
+
+        def do_GET(self):
+            """Respond to a GET request."""
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            """Silence the default request logging."""
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        hasher = hash_http_content.UrlHasher(HASH_ALGORITHM)
+        return hasher.hash_url(f"http://127.0.0.1:{server.server_address[1]}/").hash
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_hash_url_content_type_whitespace():
+    """Test that whitespace before a content type parameter is ignored."""
+    body = b'{"b": 2, "a": 1}'
+
+    expected = hash_local_response("application/json;charset=utf-8", body)
+
+    assert hash_local_response("application/json; charset=utf-8", body) == expected
+    assert hash_local_response("application/json ; charset=utf-8", body) == expected
+    assert hash_local_response("application/json\t; charset=utf-8", body) == expected
 
 
 def test_browser_additional_options():

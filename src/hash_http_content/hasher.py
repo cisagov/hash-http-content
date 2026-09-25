@@ -291,7 +291,9 @@ class UrlHasher:
 
         # Pull off any parameters included
         if ";" in content_type:
-            content_type = content_type.split(";", 1)[0]
+            # RFC 9110 allows optional whitespace before the parameter
+            # separator, so the media type has to be stripped as well.
+            content_type = content_type.split(";", 1)[0].strip()
         logging.debug("Using content type '%s'", content_type)
 
         logging.debug("Checking for a redirect in the request")
